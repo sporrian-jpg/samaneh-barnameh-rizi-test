@@ -1,0 +1,55 @@
+@import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/misc/Farsi-Digits/Vazirmatn-FD-font-face.css');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Vazirmatn FD', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Vazirmatn FD', 'Vazirmatn', monospace;
+}
+
+:root {
+  font-family: 'Vazirmatn FD', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'ss01' 1;
+}
+
+*, ::before, ::after {
+  font-family: 'Vazirmatn FD', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+}
+
+html, body, button, input, select, textarea, table, p, h1, h2, h3, h4, h5, h6, span, div, a, label {
+  font-family: 'Vazirmatn FD', 'Vazirmatn', system-ui, -apple-system, sans-serif !important;
+  font-feature-settings: 'ss01' 1;
+}
+
+/* Ensure digits and mono elements use Vazirmatn font with Persian digits */
+.font-mono,
+code,
+pre,
+kbd,
+samp {
+  font-family: 'Vazirmatn FD', 'Vazirmatn', monospace !important;
+  font-feature-settings: 'ss01' 1;
+}
+
+.font-vazirmatn-fd,
+.font-vazir-fd,
+.font-fd {
+  font-family: 'Vazirmatn FD', 'Vazirmatn', system-ui, sans-serif !important;
+  font-feature-settings: 'ss01' 1;
+}
+
+/* Custom modern scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
