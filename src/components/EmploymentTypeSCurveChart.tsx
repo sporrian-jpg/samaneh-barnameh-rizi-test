@@ -46,11 +46,12 @@ const EMPLOYMENT_TYPE_COLORS: Record<EmploymentType, string> = {
 };
 
 const COMPANY_SERIES_COLORS: Record<CompanyCode, string> = {
+  HQ: '#e11d48',
   NIOC: '#0d9488',
+  NIORDC: '#d97706',
   NIGC: '#2563eb',
   NPC: '#7c3aed',
-  NIORDC: '#d97706',
-  HQ: '#e11d48'
+  INDEP: '#0284c7'
 };
 
 interface SCurvePoint {

@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { COMPANIES, CompanyCode, MISSING_DATA_LABEL } from '../types';
-import { toPersianDigits } from '../utils/formatters';
+import { formatPositionGrade, toPersianDigits } from '../utils/formatters';
 import {
   downloadExcelTemplate,
+  ExcelParseProgress,
   parseExcelWorkbook,
   ParsedExcelImportResult
 } from '../utils/excelData';
@@ -37,6 +38,7 @@ export const ExcelImportModal: React.FC = () => {
   const [parsedResult, setParsedResult] = useState<ParsedExcelImportResult | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
+  const [parseProgress, setParseProgress] = useState<ExcelParseProgress | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
   const [confirmClearEmpty, setConfirmClearEmpty] = useState(false);
@@ -55,6 +57,7 @@ export const ExcelImportModal: React.FC = () => {
 
   const processFile = async (file: File) => {
     setIsParsing(true);
+    setParseProgress({ phase: 'reading', percent: 5 });
     setParseError(null);
     setParsedResult(null);
     setSelectedFileName(file.name);
@@ -62,7 +65,10 @@ export const ExcelImportModal: React.FC = () => {
     setConfirmResetSample(false);
 
     try {
-      const result = await parseExcelWorkbook(file, { scopedCompany });
+      const result = await parseExcelWorkbook(file, {
+        scopedCompany,
+        onProgress: (progress) => setParseProgress(progress)
+      });
       if (result.positions.length === 0 && result.pastRetirements.length === 0 && result.facilityStatsCount === 0) {
         setParseError('هیچ ردیف معتبری در فایل اکسل یافت نشد. لطفاً ساختار ستون‌ها را مطابق فایل الگوی استاندارد بررسی کنید.');
       } else {
@@ -74,6 +80,7 @@ export const ExcelImportModal: React.FC = () => {
       );
     } finally {
       setIsParsing(false);
+      setParseProgress(null);
     }
   };
 
@@ -109,7 +116,7 @@ export const ExcelImportModal: React.FC = () => {
   };
 
   const companyBreakdown = parsedResult
-    ? (['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'] as CompanyCode[])
+    ? (['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'] as CompanyCode[])
         .map(code => ({
           code,
           name: COMPANIES[code].shortName,
@@ -179,10 +186,10 @@ export const ExcelImportModal: React.FC = () => {
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="font-bold text-slate-900 text-xs">
-                ۱. دریافت فایل الگوی استاندارد اکسل (چهار کاربرگ)
+                ۱. دریافت فایل الگوی استاندارد اکسل
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                شامل کاربرگ اصلی «سمت‌ها و شاغلین» و دو کاربرگ اختیاری «بازنشستگی گذشته» و «آمار تاسیسات نقشه» به همراه راهنمای تکمیل.
+                شامل ستون‌های «شماره سمت»، «عنوان سمت»، «پایه سمت سازمانی»، «کد خانواده شغلی»، «کد زیرخانواده شغلی» و «کد سطح» به همراه راهنمای تکمیل.
               </p>
             </div>
             <button
@@ -226,14 +233,32 @@ export const ExcelImportModal: React.FC = () => {
               </div>
               <div className="font-bold text-slate-800 text-xs">
                 {isParsing
-                  ? 'در حال پردازش و خواندن فایل اکسل...'
+                  ? parseProgress?.phase === 'extracting' && parseProgress.totalRows
+                    ? `در حال استخراج سمت‌ها (${toPersianDigits(parseProgress.processedRows || 0)} از ${toPersianDigits(parseProgress.totalRows)})...`
+                    : parseProgress?.phase === 'scanning'
+                    ? 'در حال شناسایی ستون‌های «شماره سمت»، «عنوان سمت»، «پایه سمت سازمانی»، «کد خانواده شغلی»، «کد زیرخانواده شغلی» و «کد سطح»...'
+                    : 'در حال خواندن فایل در پس‌زمینه...'
                   : selectedFileName
                   ? `فایل انتخاب‌شده: ${selectedFileName}`
                   : 'برای انتخاب فایل اکسل کلیک کنید یا فایل را اینجا رها کنید'}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                پشتیبانی خودکار از خروجی مستقیم سامانه کارگزینی/ساختار وزارت نفت (سرستون‌های تکراری کد و شرح) و قالب استاندارد
-              </p>
+              {isParsing && parseProgress ? (
+                <div className="mt-2.5 max-w-xs mx-auto space-y-1">
+                  <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-all duration-150"
+                      style={{ width: `${parseProgress.percent}%` }}
+                    />
+                  </div>
+                  <div className="text-[10px] text-emerald-700 font-bold font-vazir-fd">
+                    {toPersianDigits(parseProgress.percent)}٪
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                  فقط از ستون‌های «شماره سمت»، «عنوان سمت»، «پایه سمت سازمانی»، «کد خانواده شغلی»، «کد زیرخانواده شغلی» و «کد سطح» در پس‌زمینه خوانده می‌شود و سایر ستون‌های فایل نادیده گرفته می‌شوند.
+                </p>
+              )}
             </div>
           </div>
 
@@ -259,54 +284,68 @@ export const ExcelImportModal: React.FC = () => {
               </div>
 
               {/* Metrics Summary */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                  <div className="text-[11px] text-emerald-800 font-semibold">سمت‌ها و شاغلین</div>
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] text-emerald-800 font-semibold">سمت‌های خوانده‌شده از فایل اکسل</div>
                   <div className="text-base font-vazir-fd font-bold text-emerald-950 mt-0.5">
                     {toPersianDigits(parsedResult.positions.length)} سمت
                   </div>
-                  <div className="text-[10px] text-slate-600 mt-0.5 font-vazir-fd">
-                    {toPersianDigits(parsedResult.positions.filter(p => p.occupancyStatus === 'دارای شاغل').length)} شاغل •{' '}
-                    {toPersianDigits(parsedResult.positions.filter(p => p.occupancyStatus === 'بلاتصدی').length)} بلاتصدی
-                  </div>
                 </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-[11px] text-slate-700 font-semibold">سوابق بازنشستگی گذشته</div>
-                  {parsedResult.pastRetirements.length > 0 ? (
-                    <div className="text-base font-vazir-fd font-bold text-slate-900 mt-0.5">
-                      {toPersianDigits(parsedResult.pastRetirements.length)} ردیف
-                    </div>
-                  ) : (
-                    <div className="text-xs font-bold text-rose-700 mt-1">
-                      {MISSING_DATA_LABEL}
-                    </div>
-                  )}
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    {parsedResult.hasPastRetirementsSheet
-                      ? 'استخراج‌شده از کاربرگ بازنشستگی'
-                      : 'در اکسل وارد نشده (بدون داده فرضی)'}
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="text-[11px] text-slate-700 font-semibold">آمار تاسیسات نقشه</div>
-                  {parsedResult.facilityStatsCount > 0 ? (
-                    <div className="text-base font-vazir-fd font-bold text-slate-900 mt-0.5">
-                      {toPersianDigits(parsedResult.facilityStatsCount)} تاسیسات
-                    </div>
-                  ) : (
-                    <div className="text-xs font-bold text-rose-700 mt-1">
-                      {MISSING_DATA_LABEL}
-                    </div>
-                  )}
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    {parsedResult.hasFacilityStatsSheet
-                      ? 'استخراج‌شده از کاربرگ نقشه'
-                      : 'در اکسل وارد نشده (بدون داده فرضی)'}
-                  </div>
+                <div className="text-[11px] text-emerald-800 text-left">
+                  ستون‌های «شماره سمت»، «عنوان سمت»، «پایه سمت سازمانی»، «کد خانواده شغلی»، «کد زیرخانواده شغلی» و «کد سطح»
                 </div>
               </div>
+
+              {/* Sample Preview Table */}
+              {parsedResult.positions.length > 0 && (
+                <div className="rounded-xl border border-slate-200 overflow-x-auto">
+                  <table className="w-full text-right text-[11px] border-collapse">
+                    <thead className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2 px-2.5 font-bold w-10 text-center">ردیف</th>
+                        <th className="py-2 px-2.5 font-bold w-32">شماره سمت</th>
+                        <th className="py-2 px-2.5 font-bold">عنوان سمت</th>
+                        <th className="py-2 px-2.5 font-bold w-20 text-center">پایه سمت</th>
+                        <th className="py-2 px-2.5 font-bold w-24 text-center">کد خانواده</th>
+                        <th className="py-2 px-2.5 font-bold w-28 text-center">کد زیرخانواده</th>
+                        <th className="py-2 px-2.5 font-bold w-16 text-center">کد سطح</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {parsedResult.positions.slice(0, 5).map((pos, i) => (
+                        <tr key={pos.id} className="bg-white">
+                          <td className="py-1.5 px-2.5 text-center text-slate-500 font-vazir-fd">
+                            {toPersianDigits(i + 1)}
+                          </td>
+                          <td className="py-1.5 px-2.5 font-vazir-fd font-semibold text-slate-800 whitespace-nowrap">
+                            {pos.positionNumber ? toPersianDigits(pos.positionNumber) : MISSING_DATA_LABEL}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-slate-800 font-medium">
+                            {pos.title || MISSING_DATA_LABEL}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center font-vazir-fd font-semibold text-slate-700 whitespace-nowrap">
+                            {formatPositionGrade(pos.grade)}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center font-vazir-fd font-semibold text-slate-700 whitespace-nowrap" title={pos.jobFamilyName || undefined}>
+                            {pos.jobFamilyCode ? toPersianDigits(pos.jobFamilyCode) : MISSING_DATA_LABEL}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center font-vazir-fd font-semibold text-slate-700 whitespace-nowrap" title={pos.jobSubFamilyName || undefined}>
+                            {pos.jobSubFamilyCode ? toPersianDigits(pos.jobSubFamilyCode) : MISSING_DATA_LABEL}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center font-vazir-fd font-semibold text-slate-700 whitespace-nowrap">
+                            {pos.jobLevelCode ? toPersianDigits(pos.jobLevelCode) : MISSING_DATA_LABEL}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {parsedResult.positions.length > 5 && (
+                    <div className="bg-slate-50 px-3 py-1.5 text-[10px] text-slate-500 border-t border-slate-100 font-vazir-fd">
+                      ... و {toPersianDigits(parsedResult.positions.length - 5)} سمت دیگر
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Company Breakdown */}
               {companyBreakdown.length > 0 && (

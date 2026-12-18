@@ -411,7 +411,8 @@ function generateTestPositions(): Position[] {
     { company: 'NIGC', count: 20 },
     { company: 'NPC', count: 20 },
     { company: 'NIORDC', count: 20 },
-    { company: 'HQ', count: 20 }
+    { company: 'HQ', count: 20 },
+    { company: 'INDEP', count: 6 }
   ];
 
   const generated: Position[] = [];
@@ -470,7 +471,8 @@ function generateTestPositions(): Position[] {
         NIGC: 10101,
         NPC: 20101,
         NIORDC: 30101,
-        HQ: 90101
+        HQ: 90101,
+        INDEP: 50101
       };
       const posNum = `01101000${String(companySerialBase[company] + i).padStart(6, '0')}`;
       const id = `pos-gen-${company.toLowerCase()}-${String(i + 1).padStart(2, '0')}`;

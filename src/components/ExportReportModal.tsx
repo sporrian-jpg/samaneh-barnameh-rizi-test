@@ -22,7 +22,7 @@ import { ApprovalLevel, COMPANIES, CompanyCode, MISSING_DATA_LABEL, Position } f
 import { getFieldCode, getFieldTitle } from '../data/fieldsOfStudy';
 import { getUserApprovalLevel } from '../utils/approvalWorkflow';
 
-const COMPANY_ORDER: CompanyCode[] = ['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'];
+const COMPANY_ORDER: CompanyCode[] = ['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'];
 
 interface ApproverTierMeta {
   level: ApprovalLevel;
@@ -133,11 +133,12 @@ export const ExportReportModal: React.FC = () => {
 
   const companyTotals = useMemo(() => {
     const map: Record<CompanyCode, number> = {
+      HQ: 0,
       NIOC: 0,
+      NIORDC: 0,
       NIGC: 0,
       NPC: 0,
-      NIORDC: 0,
-      HQ: 0
+      INDEP: 0
     };
     for (const pos of positions) {
       if (

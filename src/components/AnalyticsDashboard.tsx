@@ -35,7 +35,7 @@ type KpiModalType = 'total' | 'occupied' | 'vacant' | 'requests_blocked' | null;
 type SectionModalType = 'plans' | 'degrees' | 'work_conditions' | 'gender' | 'provinces' | 'employment_type' | 'hiring_type' | 'grades' | 'post_types' | 'retirement_past_10_years' | 'retirement_10_years' | 'retirement_deferrals' | 'education_matrix' | 'occupants_demographics' | 'veteran_conversions' | 'veteran_demographics' | 'elites_overview' | 'elites_families' | 'elites_grades' | 'elites_demographics' | 'elites_roster' | null;
 type DashboardSectionTab = 'positions_occupants' | 'retirement' | 'veterans' | 'elites' | null;
 
-const COMPANY_ORDER: CompanyCode[] = ['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'];
+const COMPANY_ORDER: CompanyCode[] = ['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'];
 const ORDERED_DEGREES: DegreeLevel[] = ['دیپلم', 'کاردانی', 'کارشناسی', 'کارشناسی ارشد', 'دکتری'];
 const ELITE_AGE_BUCKETS = [
   { key: 'UNDER_30', label: 'زیر ۳۰ سال', match: (age: number) => age < 30 },

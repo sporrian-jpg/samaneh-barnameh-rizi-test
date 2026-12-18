@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Position, 
   User, 
@@ -20,15 +20,51 @@ import {
 } from '../types';
 import { INITIAL_POSITIONS, INITIAL_USERS, PAST_RETIREMENT_RECORDS, PastRetirementRecord } from '../data/mockData';
 import { isPositionInHierarchy } from '../data/organizationHierarchy';
-import { getTodayPersianDate, computeJobFullCode, toPersianDigits, matchesNormalizedSearch, extractNumericSearchQuery, normalizePositionNumberDigits, normalizePositionGrade, normalizePersonalGradeForEmployment, formatPositionNumber14 } from '../utils/formatters';
+import { getTodayPersianDate, computeJobFullCode, toPersianDigits, normalizeForSearch, extractNumericSearchQuery, normalizePositionNumberDigits, normalizePositionGrade, normalizePersonalGradeForEmployment, formatPositionNumber14 } from '../utils/formatters';
 import { getFieldCode, getFieldTitle, getFieldCodeByTitle } from '../data/fieldsOfStudy';
 import { ImportedFacilityStatsMap } from '../utils/excelData';
+import {
+  loadPositionsFromDb,
+  savePositionsToDb,
+  clearPositionsFromDb,
+  loadPastRetirementsFromDb,
+  savePastRetirementsToDb,
+  clearPastRetirementsFromDb,
+  loadFacilityStatsFromDb,
+  saveFacilityStatsToDb,
+  clearFacilityStatsFromDb
+} from '../utils/positionsStorage';
 import {
   canUserApproveOrAdvance,
   getAvailableApprovalAction,
   getUserApprovalLevel,
   normalizeLegacyRequestStatus
 } from '../utils/approvalWorkflow';
+
+interface PositionSearchTokens {
+  digits: string;
+  numNormSpace: string;
+  numNormCollapsed: string;
+  titleNormSpace: string;
+  titleNormCollapsed: string;
+}
+
+const POSITION_SEARCH_CACHE = new WeakMap<Position, PositionSearchTokens>();
+
+function getPositionSearchTokens(pos: Position): PositionSearchTokens {
+  const cached = POSITION_SEARCH_CACHE.get(pos);
+  if (cached) return cached;
+
+  const tokens: PositionSearchTokens = {
+    digits: normalizePositionNumberDigits(pos.positionNumber),
+    numNormSpace: normalizeForSearch(pos.positionNumber, false),
+    numNormCollapsed: normalizeForSearch(pos.positionNumber, true),
+    titleNormSpace: normalizeForSearch(pos.title, false),
+    titleNormCollapsed: normalizeForSearch(pos.title, true)
+  };
+  POSITION_SEARCH_CACHE.set(pos, tokens);
+  return tokens;
+}
 
 interface AppContextType {
   currentUser: User;
@@ -252,203 +288,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [pastRetirementRecords, setPastRetirementRecords] = useState<PastRetirementRecord[]>(() => {
     try {
       const realMode = localStorage.getItem(STORAGE_KEY_REAL_DATA_MODE) === 'true';
-      const savedRet = localStorage.getItem(STORAGE_KEY_PAST_RETIREMENTS);
       if (realMode) {
-        return savedRet ? JSON.parse(savedRet) : [];
+        return [];
       }
-      if (savedRet) return JSON.parse(savedRet);
     } catch {
       // fallback
     }
     return PAST_RETIREMENT_RECORDS;
   });
 
-  const [facilityStatsByKey, setFacilityStatsByKey] = useState<ImportedFacilityStatsMap>(() => {
-    try {
-      const savedFac = localStorage.getItem(STORAGE_KEY_FACILITY_STATS);
-      if (savedFac) return JSON.parse(savedFac);
-    } catch {
-      // fallback
-    }
-    return {};
-  });
+  const [facilityStatsByKey, setFacilityStatsByKey] = useState<ImportedFacilityStatsMap>({});
 
-  // Load initial data
+  // Initial synchronous state (sample positions if not in real-data mode; real-data mode hydrates asynchronously from IndexedDB)
   const [positions, setPositions] = useState<Position[]>(() => {
     try {
       const realMode = localStorage.getItem(STORAGE_KEY_REAL_DATA_MODE) === 'true';
-      const savedV6 = localStorage.getItem(STORAGE_KEY_POSITIONS);
       if (realMode) {
-        if (savedV6) {
-          const parsed = JSON.parse(savedV6);
-          if (Array.isArray(parsed)) {
-            return parsed as Position[];
-          }
-        }
         return [];
-      }
-
-      const savedLegacy = !savedV6 ? localStorage.getItem(LEGACY_STORAGE_KEY_POSITIONS) : null;
-      const saved = savedV6 || savedLegacy;
-      const isLegacyMigration = Boolean(!savedV6 && savedLegacy);
-
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.filter((p: any) => isPositionInHierarchy(p)).map((p: any) => {
-            // Find if this position exists in INITIAL_POSITIONS with official codes and hierarchy
-            const initialMatch = INITIAL_POSITIONS.find(ip => ip.id === p.id);
-            const famCode = initialMatch ? initialMatch.jobFamilyCode : (p.jobFamilyCode || '14');
-            const famName = initialMatch ? initialMatch.jobFamilyName : (p.jobFamilyName || 'مهندسی نفت');
-            const subCode = initialMatch ? initialMatch.jobSubFamilyCode : (p.jobSubFamilyCode || '12');
-            const subName = initialMatch ? initialMatch.jobSubFamilyName : (p.jobSubFamilyName || 'مهندسی مخزن');
-            const lvlCode = initialMatch ? initialMatch.jobLevelCode : (p.jobLevelCode || '3');
-            const { jobLevelName: _ignoredJobLevelName, ...cleanPos } = p;
-
-            const companyName = initialMatch?.companyName || p.companyName || COMPANIES[p.company as CompanyCode]?.name;
-            const management = initialMatch?.management || p.management || '';
-            const organization = initialMatch?.organization || p.organization || '';
-            const subOrganization = initialMatch?.subOrganization || p.subOrganization || '';
-            const layer5 = initialMatch?.layer5 || p.layer5 || '';
-            const department = (initialMatch && !p.management) ? initialMatch.department : p.department;
-            const province = initialMatch?.province || p.province || '';
-            const regionCode = initialMatch?.regionCode || p.regionCode || '';
-            const regionName = initialMatch?.regionName || p.regionName || '';
-            const genderRequirement = p.genderRequirement || initialMatch?.genderRequirement || 'زن یا مرد';
-            const veteranConversionLicense = p.veteranConversionLicense ?? initialMatch?.veteranConversionLicense;
-            const postType =
-              p.veteranConversionLicense === undefined && initialMatch?.veteranConversionLicense && initialMatch?.postType === '31'
-                ? '31'
-                : (p.postType !== undefined ? p.postType : (initialMatch?.postType || ''));
-            const occupantDegreeLevel = p.occupancyStatus === 'دارای شاغل'
-              ? (p.occupantDegreeLevel || initialMatch?.occupantDegreeLevel)
-              : undefined;
-            const occupantRetirementDate = p.occupancyStatus === 'دارای شاغل'
-              ? (
-                  (
-                    p.occupantRetirementDate === '۱۴۰۹/۰۸/۲۰' ||
-                    p.occupantRetirementDate === '۱۴۰۴/۰۳/۱۵' ||
-                    p.occupantRetirementDate === '۱۴۰۴/۰۲/۱۵' ||
-                    p.occupantRetirementDate === '۱۴۰۸/۰۶/۰۵' ||
-                    p.occupantRetirementDate === '۱۴۱۵/۰۶/۲۵'
-                  ) && initialMatch?.occupantRetirementDate
-                    ? initialMatch.occupantRetirementDate
-                    : (p.occupantRetirementDate || initialMatch?.occupantRetirementDate)
-                )
-              : undefined;
-            const isOrgStructureBlocked = p.isOrgStructureBlocked !== undefined ? Boolean(p.isOrgStructureBlocked) : Boolean(initialMatch?.isOrgStructureBlocked);
-            const alternativeDegreeLevel = p.alternativeDegreeLevel !== undefined ? p.alternativeDegreeLevel : (initialMatch?.alternativeDegreeLevel || getInitialAlternativeDegree(p));
-            const fCode1 = getFieldCode(p.fieldOfStudyCode1) || getFieldCode(p.fieldOfStudy1) || initialMatch?.fieldOfStudyCode1 || '';
-            const fCode2 = getFieldCode(p.fieldOfStudyCode2) || getFieldCode(p.fieldOfStudy2) || initialMatch?.fieldOfStudyCode2 || '';
-            const fCode3 = getFieldCode(p.fieldOfStudyCode3) || getFieldCode(p.fieldOfStudy3) || initialMatch?.fieldOfStudyCode3 || '';
-            const propCode = getFieldCode(p.proposedMajorCode) || getFieldCode(p.proposedMajorPlanning) || initialMatch?.proposedMajorCode || '';
-            const employmentType = p.occupancyStatus === 'دارای شاغل'
-              ? (p.employmentType || initialMatch?.employmentType || getInitialEmploymentType(p))
-              : undefined;
-            const generalRecruitmentType = p.occupancyStatus === 'دارای شاغل'
-              ? (p.generalRecruitmentType || initialMatch?.generalRecruitmentType)
-              : undefined;
-            const grade = isLegacyMigration && initialMatch
-              ? normalizePositionGrade(initialMatch.grade)
-              : (normalizePositionGrade(p.grade) || normalizePositionGrade(initialMatch?.grade) || '14');
-            const occupantPersonalGrade = p.occupancyStatus === 'دارای شاغل' && hasPersonalGrade(employmentType)
-              ? (
-                  normalizePersonalGradeForEmployment(p.occupantPersonalGrade, employmentType) ||
-                  normalizePersonalGradeForEmployment(initialMatch?.occupantPersonalGrade, employmentType) ||
-                  getInitialOccupantPersonalGrade({ ...p, grade, employmentType })
-                )
-              : undefined;
-
-            const rawPosNumber = typeof p.positionNumber === 'string' ? p.positionNumber.trim() : '';
-            const normalizedPositionNumber = rawPosNumber
-              ? rawPosNumber
-              : (initialMatch?.positionNumber || formatPositionNumber14(p.positionNumber));
-
-            const normalizePlanName = (plan?: RecruitmentPlan | string | null): RecruitmentPlan | null => {
-              if (!plan) return null;
-              if (plan === 'طرح نخبگان') return 'جذب نخبگان';
-              if (plan === 'جذب از طریق بند ج' || plan === 'جذب بند ج') {
-                return 'جذب مشمولین بند (ج) ماده 87 برنامه ششم توسعه کشور-تنفیذ شده در برنامه هفتم پیشرفت کشور';
-              }
-              return plan as RecruitmentPlan;
-            };
-            const normalizedRecruitmentPlan = normalizePlanName(p.recruitmentPlan);
-            const normalizedRecruitmentPlans = Array.isArray(p.recruitmentPlans)
-              ? p.recruitmentPlans.map((pl: string) => normalizePlanName(pl) as RecruitmentPlan)
-              : undefined;
-
-            const isElite =
-              p.isElite !== undefined
-                ? Boolean(p.isElite)
-                : Boolean(
-                    initialMatch?.isElite ||
-                      generalRecruitmentType === 'جذب نخبگان و استعدادهای درخشان' ||
-                      normalizedRecruitmentPlan === 'جذب نخبگان' ||
-                      normalizedRecruitmentPlans?.includes('جذب نخبگان')
-                  );
-            const rawEliteCat = p.eliteCategory || initialMatch?.eliteCategory;
-            const eliteCategory = isElite
-              ? (rawEliteCat && (ELITE_CATEGORIES as readonly string[]).includes(rawEliteCat)
-                  ? rawEliteCat
-                  : initialMatch?.eliteCategory || ELITE_CATEGORIES[0])
-              : undefined;
-            const eliteStatus = isElite
-              ? (p.eliteStatus || initialMatch?.eliteStatus)
-              : undefined;
-            const eliteUniversity = isElite
-              ? (p.eliteUniversity || initialMatch?.eliteUniversity)
-              : undefined;
-            const eliteAwardYear = isElite
-              ? (p.eliteAwardYear || initialMatch?.eliteAwardYear)
-              : undefined;
-
-            return {
-              ...cleanPos,
-              positionNumber: normalizedPositionNumber,
-              companyName,
-              management,
-              organization,
-              subOrganization,
-              layer5,
-              department,
-              province,
-              regionCode,
-              regionName,
-              genderRequirement,
-              employmentType,
-              generalRecruitmentType,
-              isElite: isElite || undefined,
-              eliteCategory,
-              eliteStatus,
-              eliteUniversity,
-              eliteAwardYear,
-              occupantPersonalGrade,
-              occupantDegreeLevel,
-              occupantRetirementDate,
-              veteranConversionLicense,
-              recruitmentPlan: normalizedRecruitmentPlan,
-              recruitmentPlans: normalizedRecruitmentPlans,
-              grade,
-              postType,
-              isOrgStructureBlocked,
-              alternativeDegreeLevel,
-              fieldOfStudy1: fCode1 || p.fieldOfStudy1,
-              fieldOfStudyCode1: fCode1,
-              fieldOfStudy2: fCode2 || p.fieldOfStudy2,
-              fieldOfStudyCode2: fCode2,
-              fieldOfStudy3: fCode3 || p.fieldOfStudy3,
-              fieldOfStudyCode3: fCode3,
-              proposedMajorCode: propCode,
-              jobFamilyCode: famCode,
-              jobFamilyName: famName,
-              jobSubFamilyCode: subCode,
-              jobSubFamilyName: subName,
-              jobLevelCode: lvlCode,
-              jobFullCode: computeJobFullCode(famCode, subCode, lvlCode),
-              requestStatus: normalizeLegacyRequestStatus(p.requestStatus)
-            };
-          });
-        }
       }
     } catch {
       // fallback
@@ -473,6 +329,109 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
   });
+
+  const isHydratedRef = useRef(false);
+  const skipNextSaveRef = useRef(false);
+
+  // Hydrate persisted positions/records from IndexedDB (with one-time migration from legacy localStorage)
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateFromStorage = async () => {
+      const realMode = (() => {
+        try {
+          return localStorage.getItem(STORAGE_KEY_REAL_DATA_MODE) === 'true';
+        } catch {
+          return false;
+        }
+      })();
+
+      const [dbPositions, dbRetirements, dbFacilityStats] = await Promise.all([
+        loadPositionsFromDb(),
+        loadPastRetirementsFromDb(),
+        loadFacilityStatsFromDb()
+      ]);
+
+      if (cancelled) return;
+
+      if (Array.isArray(dbPositions)) {
+        skipNextSaveRef.current = true;
+        setPositions(dbPositions);
+      } else {
+        // Migrate legacy localStorage data if present, then remove heavy keys from localStorage
+        try {
+          const savedV6 = localStorage.getItem(STORAGE_KEY_POSITIONS);
+          const savedLegacy = !savedV6 ? localStorage.getItem(LEGACY_STORAGE_KEY_POSITIONS) : null;
+          const rawSaved = savedV6 || savedLegacy;
+          if (rawSaved) {
+            const parsed = JSON.parse(rawSaved);
+            if (Array.isArray(parsed)) {
+              const migrated = realMode
+                ? (parsed as Position[])
+                : parsed.filter((p: any) => isPositionInHierarchy(p));
+              if (!realMode && migrated.length > 0) {
+                skipNextSaveRef.current = true;
+                setPositions(migrated as Position[]);
+                void savePositionsToDb(migrated as Position[]);
+              } else if (realMode) {
+                skipNextSaveRef.current = true;
+                setPositions(migrated as Position[]);
+                void savePositionsToDb(migrated as Position[]);
+              }
+            }
+          }
+          localStorage.removeItem(STORAGE_KEY_POSITIONS);
+          localStorage.removeItem(LEGACY_STORAGE_KEY_POSITIONS);
+        } catch {
+          // ignore migration errors
+        }
+      }
+
+      if (Array.isArray(dbRetirements)) {
+        setPastRetirementRecords(dbRetirements);
+      } else {
+        try {
+          const savedRet = localStorage.getItem(STORAGE_KEY_PAST_RETIREMENTS);
+          if (savedRet) {
+            const parsedRet = JSON.parse(savedRet);
+            if (Array.isArray(parsedRet)) {
+              setPastRetirementRecords(parsedRet);
+              void savePastRetirementsToDb(parsedRet);
+            }
+          }
+          localStorage.removeItem(STORAGE_KEY_PAST_RETIREMENTS);
+        } catch {
+          // ignore
+        }
+      }
+
+      if (dbFacilityStats && typeof dbFacilityStats === 'object') {
+        setFacilityStatsByKey(dbFacilityStats);
+      } else {
+        try {
+          const savedFac = localStorage.getItem(STORAGE_KEY_FACILITY_STATS);
+          if (savedFac) {
+            const parsedFac = JSON.parse(savedFac);
+            if (parsedFac && typeof parsedFac === 'object') {
+              setFacilityStatsByKey(parsedFac);
+              void saveFacilityStatsToDb(parsedFac);
+            }
+          }
+          localStorage.removeItem(STORAGE_KEY_FACILITY_STATS);
+        } catch {
+          // ignore
+        }
+      }
+
+      isHydratedRef.current = true;
+    };
+
+    void hydrateFromStorage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [currentUser, setCurrentUser] = useState<User>(() => {
     try {
@@ -596,9 +555,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
 
-  // Save changes to localStorage
+  // Save positions asynchronously to IndexedDB (debounced so large datasets never block UI)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_POSITIONS, JSON.stringify(positions));
+    if (!isHydratedRef.current) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void savePositionsToDb(positions);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [positions]);
+
+  // Pre-warm search token cache in small non-blocking chunks so searches stay instant
+  useEffect(() => {
+    if (positions.length === 0) return;
+    let cancelled = false;
+    let index = 0;
+    const CHUNK_SIZE = 2000;
+    let timerId: number | undefined;
+
+    const processChunk = () => {
+      if (cancelled) return;
+      const end = Math.min(index + CHUNK_SIZE, positions.length);
+      for (; index < end; index += 1) {
+        getPositionSearchTokens(positions[index]);
+      }
+      if (index < positions.length) {
+        timerId = window.setTimeout(processChunk, 0);
+      }
+    };
+
+    timerId = window.setTimeout(processChunk, 0);
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
   }, [positions]);
 
   useEffect(() => {
@@ -610,23 +603,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [isUsingRealData]);
 
   useEffect(() => {
-    try {
-      if (isUsingRealData) {
-        localStorage.setItem(STORAGE_KEY_PAST_RETIREMENTS, JSON.stringify(pastRetirementRecords));
-      } else {
-        localStorage.removeItem(STORAGE_KEY_PAST_RETIREMENTS);
-      }
-    } catch {
-      // ignore storage errors
+    if (!isHydratedRef.current) return;
+    if (isUsingRealData) {
+      void savePastRetirementsToDb(pastRetirementRecords);
+    } else {
+      void clearPastRetirementsFromDb();
     }
   }, [isUsingRealData, pastRetirementRecords]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_FACILITY_STATS, JSON.stringify(facilityStatsByKey));
-    } catch {
-      // ignore storage errors
-    }
+    if (!isHydratedRef.current) return;
+    void saveFacilityStatsToDb(facilityStatsByKey);
   }, [facilityStatsByKey]);
 
   useEffect(() => {
@@ -657,7 +644,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Filter positions based on role and active search/filters
   const visiblePositions = useMemo(() => {
+    const trimmedQuery = searchQuery.trim();
     const numericQuery = extractNumericSearchQuery(searchQuery);
+    const queryWithSpace = trimmedQuery && !numericQuery ? normalizeForSearch(trimmedQuery, false) : '';
+    const queryCollapsed = trimmedQuery && !numericQuery ? normalizeForSearch(trimmedQuery, true) : '';
 
     const filtered = positions.filter(pos => {
       // 1. Role-based isolation:
@@ -687,16 +677,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
 
-      // 2. Search query filter (جستجوی ترتیبی و دقیق برای شماره سمت و جستجوی عادی برای عنوان سمت)
-      if (searchQuery.trim()) {
+      // 2. Search query filter (جستجوی سریع با کش نرمال‌سازی‌شده برای شماره سمت و عنوان سمت)
+      if (trimmedQuery) {
+        const tokens = getPositionSearchTokens(pos);
         if (numericQuery) {
-          const posDigits = normalizePositionNumberDigits(pos.positionNumber);
-          if (!posDigits.startsWith(numericQuery)) {
+          if (!tokens.digits.startsWith(numericQuery)) {
             return false;
           }
         } else {
-          const matchesNumber = matchesNormalizedSearch(pos.positionNumber, searchQuery);
-          const matchesTitle = matchesNormalizedSearch(pos.title, searchQuery);
+          const matchesNumber =
+            (queryWithSpace && tokens.numNormSpace.includes(queryWithSpace)) ||
+            (queryCollapsed && tokens.numNormCollapsed.includes(queryCollapsed));
+          const matchesTitle =
+            (queryWithSpace && tokens.titleNormSpace.includes(queryWithSpace)) ||
+            (queryCollapsed && tokens.titleNormCollapsed.includes(queryCollapsed));
 
           if (!matchesNumber && !matchesTitle) {
             return false;
@@ -799,7 +793,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (numericQuery) {
       const exactMatches = filtered.filter(
-        pos => normalizePositionNumberDigits(pos.positionNumber) === numericQuery
+        pos => getPositionSearchTokens(pos).digits === numericQuery
       );
       if (exactMatches.length > 0) {
         return exactMatches;
@@ -1219,6 +1213,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    if (currentUser.role !== 'manager') {
+      setSelectedCompanyTab('ALL');
+    }
     resetHierarchyFilters();
     resetJobClassificationFilters();
     setFilterGrade('ALL');
@@ -1230,9 +1227,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearToEmptyRealMode = () => {
     setIsUsingRealData(true);
+    skipNextSaveRef.current = true;
     setPositions([]);
     setPastRetirementRecords([]);
     setFacilityStatsByKey({});
+    void savePositionsToDb([]);
+    void clearPastRetirementsFromDb();
+    void clearFacilityStatsFromDb();
     resetHierarchyFilters();
     resetJobClassificationFilters();
     setFilterGrade('ALL');
@@ -1244,6 +1245,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetAllData = () => {
     setIsUsingRealData(false);
+    skipNextSaveRef.current = true;
     setPositions(INITIAL_POSITIONS.map(p => {
       const fCode1 = getFieldCode(p.fieldOfStudy1);
       const fCode2 = getFieldCode(p.fieldOfStudy2);
@@ -1265,11 +1267,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
     setPastRetirementRecords(PAST_RETIREMENT_RECORDS);
     setFacilityStatsByKey({});
-    localStorage.removeItem(STORAGE_KEY_POSITIONS);
-    localStorage.removeItem(LEGACY_STORAGE_KEY_POSITIONS);
-    localStorage.removeItem(STORAGE_KEY_REAL_DATA_MODE);
-    localStorage.removeItem(STORAGE_KEY_PAST_RETIREMENTS);
-    localStorage.removeItem(STORAGE_KEY_FACILITY_STATS);
+    void clearPositionsFromDb();
+    void clearPastRetirementsFromDb();
+    void clearFacilityStatsFromDb();
+    try {
+      localStorage.removeItem(STORAGE_KEY_POSITIONS);
+      localStorage.removeItem(LEGACY_STORAGE_KEY_POSITIONS);
+      localStorage.removeItem(STORAGE_KEY_REAL_DATA_MODE);
+      localStorage.removeItem(STORAGE_KEY_PAST_RETIREMENTS);
+      localStorage.removeItem(STORAGE_KEY_FACILITY_STATS);
+    } catch {
+      // ignore
+    }
     resetHierarchyFilters();
     resetJobClassificationFilters();
     setFilterGrade('ALL');

@@ -246,7 +246,7 @@ export const OilFacilitiesMapPage: React.FC<OilFacilitiesMapPageProps> = ({ onCl
   const isDeputy =
     currentUser.role === 'admin' || getUserApprovalLevel(currentUser) === 'deputy';
   const lockedMapCompany: MapCompanyCode | null =
-    !isDeputy && currentUser.company && currentUser.company !== 'HQ'
+    !isDeputy && currentUser.company && currentUser.company !== 'HQ' && currentUser.company !== 'INDEP'
       ? (currentUser.company as MapCompanyCode)
       : null;
 
@@ -431,7 +431,7 @@ export const OilFacilitiesMapPage: React.FC<OilFacilitiesMapPageProps> = ({ onCl
       const entry = map.get(normProv)!;
       entry.total += 1;
       if (pos.occupancyStatus === 'بلاتصدی') entry.vacant += 1;
-      if (pos.company !== 'HQ' && entry.byCompany[pos.company] !== undefined) {
+      if (pos.company !== 'HQ' && pos.company !== 'INDEP' && entry.byCompany[pos.company] !== undefined) {
         entry.byCompany[pos.company] += 1;
       }
     }

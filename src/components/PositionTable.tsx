@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   SendHorizontal, 
   CheckCircle, 
@@ -14,7 +14,11 @@ import {
   MoveHorizontal,
   Lock,
   Maximize2,
-  Minimize2
+  Minimize2,
+  ChevronRight,
+  ChevronLeft,
+  ChevronsRight,
+  ChevronsLeft
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Position, COMPANIES, POST_TYPES, MISSING_DATA_LABEL } from '../types';
@@ -45,9 +49,35 @@ export const PositionTable: React.FC = () => {
 
   // حالت نمایش در صفحه (پیش‌فرض کادر اسکرول برای ثابت ماندن سرستون‌ها)
   const [viewMode, setViewMode] = useState<'full' | 'scroll'>('scroll');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(50);
+
+  const totalItems = visiblePositions.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [visiblePositions]);
+
+  const paginatedPositions = useMemo(() => {
+    const startIdx = (safePage - 1) * pageSize;
+    return visiblePositions.slice(startIdx, startIdx + pageSize);
+  }, [visiblePositions, safePage, pageSize]);
+
+  const pageStartDisplay = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEndDisplay = Math.min(safePage * pageSize, totalItems);
 
   // Horizontal Drag-to-Scroll implementation
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const goToPage = (page: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(clamped);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  };
   const [isDragging, setIsDragging] = useState(false);
   const isDraggingRef = useRef(false);
   const dragState = useRef({
@@ -146,6 +176,29 @@ export const PositionTable: React.FC = () => {
           <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 font-vazir-fd">
             {toPersianDigits(visiblePositions.length)} سمت
           </span>
+          {totalItems > pageSize && (
+            <span className="text-[11px] text-slate-500 font-vazir-fd">
+              (نمایش {toPersianDigits(pageStartDisplay)} تا {toPersianDigits(pageEndDisplay)})
+            </span>
+          )}
+        </div>
+
+        {/* سمت چپ: انتخاب تعداد ردیف در هر صفحه */}
+        <div className="flex items-center gap-2">
+          <label className="text-[11px] text-slate-500 font-medium">تعداد در صفحه:</label>
+          <select
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              goToPage(1);
+            }}
+            className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-700 font-vazir-fd focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          >
+            <option value={50}>{toPersianDigits(50)}</option>
+            <option value={100}>{toPersianDigits(100)}</option>
+            <option value={250}>{toPersianDigits(250)}</option>
+            <option value={500}>{toPersianDigits(500)}</option>
+          </select>
         </div>
       </div>
 
@@ -179,7 +232,7 @@ export const PositionTable: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {visiblePositions.map((pos, idx) => {
+            {paginatedPositions.map((pos) => {
               const comp = COMPANIES[pos.company];
               const occupancyBadge = getOccupancyBadgeClass(pos.occupancyStatus);
               const planBadge = getRecruitmentPlanBadgeClass(pos.recruitmentPlan);
@@ -348,12 +401,43 @@ export const PositionTable: React.FC = () => {
                     {/* خانواده و زیرخانواده شغلی */}
                     <td className="py-3 px-3 text-center whitespace-nowrap">
                       <div className="inline-flex flex-col items-center">
-                        <span className={`text-[11px] font-semibold max-w-[145px] truncate block ${pos.jobFamilyName ? 'text-slate-800' : 'text-slate-400'}`} title={pos.jobFamilyName || MISSING_DATA_LABEL}>
-                          {pos.jobFamilyName || MISSING_DATA_LABEL}
+                        <span
+                          className={`text-[11px] font-semibold max-w-[145px] truncate block ${
+                            pos.jobFamilyName || pos.jobFamilyCode ? 'text-slate-800' : 'text-slate-400'
+                          }`}
+                          title={
+                            pos.jobFamilyName
+                              ? `${pos.jobFamilyName}${pos.jobFamilyCode ? ` (${toPersianDigits(pos.jobFamilyCode)})` : ''}`
+                              : pos.jobFamilyCode
+                              ? `کد خانواده ${toPersianDigits(pos.jobFamilyCode)}`
+                              : MISSING_DATA_LABEL
+                          }
+                        >
+                          {pos.jobFamilyName ||
+                            (pos.jobFamilyCode
+                              ? `کد خانواده ${toPersianDigits(pos.jobFamilyCode)}`
+                              : MISSING_DATA_LABEL)}
                         </span>
-                        <span className="text-[10px] text-slate-500 max-w-[145px] truncate block font-vazir-fd mt-0.5" title={`${pos.jobSubFamilyName || MISSING_DATA_LABEL}${pos.jobLevelCode ? ` - سطح ${toPersianDigits(pos.jobLevelCode)}` : ''}`}>
-                          {pos.jobSubFamilyName
-                            ? `${pos.jobSubFamilyName}${pos.jobLevelCode ? ` (سطح ${toPersianDigits(pos.jobLevelCode)})` : ''}`
+                        <span
+                          className="text-[10px] text-slate-500 max-w-[145px] truncate block font-vazir-fd mt-0.5"
+                          title={`${
+                            pos.jobSubFamilyName ||
+                            (pos.jobSubFamilyCode
+                              ? `کد زیرخانواده ${toPersianDigits(pos.jobSubFamilyCode)}`
+                              : MISSING_DATA_LABEL)
+                          }${pos.jobLevelCode ? ` - سطح ${toPersianDigits(pos.jobLevelCode)}` : ''}`}
+                        >
+                          {pos.jobSubFamilyName || pos.jobSubFamilyCode || pos.jobLevelCode
+                            ? `${
+                                pos.jobSubFamilyName ||
+                                (pos.jobSubFamilyCode
+                                  ? `کد زیرخانواده ${toPersianDigits(pos.jobSubFamilyCode)}`
+                                  : '')
+                              }${
+                                pos.jobLevelCode
+                                  ? `${pos.jobSubFamilyName || pos.jobSubFamilyCode ? ' ' : ''}(سطح ${toPersianDigits(pos.jobLevelCode)})`
+                                  : ''
+                              }`
                             : MISSING_DATA_LABEL}
                         </span>
                       </div>
@@ -480,19 +564,69 @@ export const PositionTable: React.FC = () => {
         </table>
       </div>
 
-      {/* Table Footer info */}
-      <div className="bg-slate-50 px-4 py-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
+      {/* Table Footer & Pagination */}
+      <div className="bg-slate-50 px-4 py-3 border-t border-slate-200 flex flex-col lg:flex-row items-center justify-between text-xs text-slate-500 gap-3">
         <div className="flex items-center flex-wrap gap-2.5">
-          <div>
-            نمایش <strong className="font-vazir-fd font-bold text-slate-800">
+          <div className="font-vazir-fd">
+            نمایش{' '}
+            <strong className="font-bold text-slate-800">
+              {toPersianDigits(pageStartDisplay)} تا {toPersianDigits(pageEndDisplay)}
+            </strong>{' '}
+            از{' '}
+            <strong className="font-bold text-slate-800">
               {toPersianDigits(visiblePositions.length)}
-            </strong> سمت سازمانی
+            </strong>{' '}
+            سمت سازمانی
           </div>
-          <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200 font-semibold inline-flex items-center gap-1">
-            <span>✓</span>
-            <span>نمایش کامل در یک صفحه</span>
+          <span className="text-[11px] bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200 font-semibold inline-flex items-center gap-1 font-vazir-fd">
+            <span>صفحه {toPersianDigits(safePage)} از {toPersianDigits(totalPages)}</span>
           </span>
         </div>
+
+        {/* کنترل‌های صفحه‌بندی */}
+        {totalPages > 1 && (
+          <div className="flex items-center gap-1.5 font-vazir-fd">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => goToPage(1)}
+              className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="صفحه اول"
+            >
+              <ChevronsRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => goToPage(safePage - 1)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+              <span>قبلی</span>
+            </button>
+            <span className="px-2.5 py-1 text-[11px] font-bold text-slate-800 bg-white border border-slate-200 rounded-lg">
+              {toPersianDigits(safePage)} / {toPersianDigits(totalPages)}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => goToPage(safePage + 1)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-semibold cursor-pointer"
+            >
+              <span>بعدی</span>
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => goToPage(totalPages)}
+              className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="صفحه آخر"
+            >
+              <ChevronsLeft className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* راهنمای رنگ‌ها */}
         <div className="flex items-center flex-wrap gap-3 text-[11px]">

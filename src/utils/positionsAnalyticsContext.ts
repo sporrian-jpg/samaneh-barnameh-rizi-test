@@ -147,6 +147,7 @@ function extractQuestionSliceStats(
   if (qNorm.includes('پتروشیمی') || qNorm.includes('npc')) matchedCompanies.push('NPC');
   if (qNorm.includes('پالایش') || qNorm.includes('پخش') || qNorm.includes('niordc')) matchedCompanies.push('NIORDC');
   if (qNorm.includes('ستاد وزارت') || qNorm.includes('ستاد') || qNorm.includes('hq')) matchedCompanies.push('HQ');
+  if (qNorm.includes('واحدهای مستقل') || qNorm.includes('مستقل') || qNorm.includes('indep')) matchedCompanies.push('INDEP');
 
   if (matchedCompanies.length > 0) {
     filtered = filtered.filter(p => matchedCompanies.includes(p.company));

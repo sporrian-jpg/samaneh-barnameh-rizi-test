@@ -1,7 +1,8 @@
-export type CompanyCode = 'NIOC' | 'NIGC' | 'NPC' | 'NIORDC' | 'HQ';
+export type CompanyCode = 'HQ' | 'NIOC' | 'NIORDC' | 'NIGC' | 'NPC' | 'INDEP';
 
 export interface CompanyInfo {
   code: CompanyCode;
+  orgCode: string;
   name: string;
   shortName: string;
   color: string;
@@ -11,8 +12,19 @@ export interface CompanyInfo {
 }
 
 export const COMPANIES: Record<CompanyCode, CompanyInfo> = {
+  HQ: {
+    code: 'HQ',
+    orgCode: '0',
+    name: 'ستاد وزارت نفت',
+    shortName: 'ستاد وزارت نفت',
+    color: 'text-purple-700',
+    bgLight: 'bg-purple-50 border-purple-200',
+    accentColor: '#6d28d9',
+    description: 'سیاست‌گذاری، حاکمیت و نظارت عالیه بر صنعت نفت'
+  },
   NIOC: {
     code: 'NIOC',
+    orgCode: '1',
     name: 'شرکت ملی نفت ایران',
     shortName: 'شرکت ملی نفت',
     color: 'text-amber-700',
@@ -20,8 +32,19 @@ export const COMPANIES: Record<CompanyCode, CompanyInfo> = {
     accentColor: '#b45309',
     description: 'اکتشاف، توسعه و تولید نفت خام و گاز طبیعی'
   },
+  NIORDC: {
+    code: 'NIORDC',
+    orgCode: '2',
+    name: 'شرکت ملی پالایش و پخش فرآورده‌های نفتی ایران',
+    shortName: 'پالایش و پخش',
+    color: 'text-red-700',
+    bgLight: 'bg-red-50 border-red-200',
+    accentColor: '#b91c1c',
+    description: 'پالایش نفت خام و تامین و توزیع فرآورده‌های نفتی'
+  },
   NIGC: {
     code: 'NIGC',
+    orgCode: '3',
     name: 'شرکت ملی گاز ایران',
     shortName: 'شرکت ملی گاز',
     color: 'text-blue-700',
@@ -31,6 +54,7 @@ export const COMPANIES: Record<CompanyCode, CompanyInfo> = {
   },
   NPC: {
     code: 'NPC',
+    orgCode: '4',
     name: 'شرکت ملی صنایع پتروشیمی',
     shortName: 'صنایع پتروشیمی',
     color: 'text-emerald-700',
@@ -38,23 +62,15 @@ export const COMPANIES: Record<CompanyCode, CompanyInfo> = {
     accentColor: '#047857',
     description: 'توسعه زنجیره ارزش، راهبری و هدایت صنایع پتروشیمی'
   },
-  NIORDC: {
-    code: 'NIORDC',
-    name: 'شرکت ملی پالایش و پخش فرآورده‌های نفتی ایران',
-    shortName: 'پالایش و پخش',
-    color: 'text-red-700',
-    bgLight: 'bg-red-50 border-red-200',
-    accentColor: '#b91c1c',
-    description: 'پالایش نفت خام و تامین و توزیع فرآورده‌های نفتی'
-  },
-  HQ: {
-    code: 'HQ',
-    name: 'ستاد وزارت نفت',
-    shortName: 'ستاد وزارت نفت',
-    color: 'text-purple-700',
-    bgLight: 'bg-purple-50 border-purple-200',
-    accentColor: '#6d28d9',
-    description: 'سیاست‌گذاری، حاکمیت و نظارت عالیه بر صنعت نفت'
+  INDEP: {
+    code: 'INDEP',
+    orgCode: '5',
+    name: 'واحدهای مستقل وابسته به وزارت نفت',
+    shortName: 'واحدهای مستقل',
+    color: 'text-teal-700',
+    bgLight: 'bg-teal-50 border-teal-200',
+    accentColor: '#0f766e',
+    description: 'واحدهای مستقل، پژوهشی و آموزشی وابسته به وزارت نفت'
   }
 };
 

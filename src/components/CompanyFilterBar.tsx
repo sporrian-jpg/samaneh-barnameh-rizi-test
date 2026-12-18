@@ -67,12 +67,13 @@ export const CompanyFilterBar: React.FC = () => {
       }));
   }, [positions, effectiveCompany]);
 
-  const companiesList: { code: CompanyCode; name: string }[] = [
-    { code: 'NIOC', name: 'شرکت ملی نفت ایران' },
-    { code: 'NIGC', name: 'شرکت ملی گاز ایران' },
-    { code: 'NPC', name: 'شرکت ملی صنایع پتروشیمی' },
-    { code: 'NIORDC', name: 'شرکت ملی پالایش و پخش فرآورده‌های نفتی' },
-    { code: 'HQ', name: 'ستاد وزارت نفت' },
+  const companiesList: { code: CompanyCode; orgCode: string; name: string }[] = [
+    { code: 'HQ', orgCode: '0', name: 'ستاد وزارت نفت' },
+    { code: 'NIOC', orgCode: '1', name: 'شرکت ملی نفت ایران' },
+    { code: 'NIORDC', orgCode: '2', name: 'شرکت ملی پالایش و پخش فرآورده‌های نفتی ایران' },
+    { code: 'NIGC', orgCode: '3', name: 'شرکت ملی گاز ایران' },
+    { code: 'NPC', orgCode: '4', name: 'شرکت ملی صنایع پتروشیمی' },
+    { code: 'INDEP', orgCode: '5', name: 'واحدهای مستقل وابسته به وزارت نفت' },
   ];
 
   // ================= 1. Company Hierarchy (5 levels) =================
@@ -116,7 +117,7 @@ export const CompanyFilterBar: React.FC = () => {
     const orgs: string[] = [];
     const targetCompanies: CompanyCode[] = effectiveCompany !== 'ALL' 
       ? [effectiveCompany] 
-      : (['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'] as CompanyCode[]);
+      : (['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'] as CompanyCode[]);
 
     for (const comp of targetCompanies) {
       orgs.push(...getOrganizationsForManagement(comp, filterManagement));
@@ -144,7 +145,7 @@ export const CompanyFilterBar: React.FC = () => {
     const subOrgs: string[] = [];
     const targetCompanies: CompanyCode[] = effectiveCompany !== 'ALL' 
       ? [effectiveCompany] 
-      : (['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'] as CompanyCode[]);
+      : (['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'] as CompanyCode[]);
 
     for (const comp of targetCompanies) {
       subOrgs.push(...getSubOrganizationsForOrg(comp, filterManagement, filterOrganization));
@@ -173,7 +174,7 @@ export const CompanyFilterBar: React.FC = () => {
     const layer5List: string[] = [];
     const targetCompanies: CompanyCode[] = effectiveCompany !== 'ALL' 
       ? [effectiveCompany] 
-      : (['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'] as CompanyCode[]);
+      : (['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'] as CompanyCode[]);
 
     for (const comp of targetCompanies) {
       layer5List.push(...getLayer5ForSubOrg(comp, filterManagement, filterOrganization, filterSubOrganization));
@@ -192,15 +193,128 @@ export const CompanyFilterBar: React.FC = () => {
     filterLayer5 !== 'ALL';
 
   // ================= 2. Job Classification (Family, Sub-Family, Level) =================
+  const jobClassificationCounts = useMemo(() => {
+    const familyCounts = new Map<string, number>();
+    const subFamilyCountsByFamily = new Map<string, Map<string, number>>();
+    const levelCountsAll = new Map<string, number>();
+    const levelCountsByFamily = new Map<string, Map<string, number>>();
+    const levelCountsByFamilySub = new Map<string, Map<string, number>>();
+    let totalScoped = 0;
+
+    for (let i = 0; i < positions.length; i += 1) {
+      const p = positions[i];
+      if (effectiveCompany !== 'ALL' && p.company !== effectiveCompany) continue;
+      totalScoped += 1;
+
+      const fam = (p.jobFamilyCode || '').trim();
+      const sub = (p.jobSubFamilyCode || '').trim();
+      const lvl = (p.jobLevelCode || '').trim();
+
+      if (fam) {
+        familyCounts.set(fam, (familyCounts.get(fam) || 0) + 1);
+        if (sub) {
+          let subMap = subFamilyCountsByFamily.get(fam);
+          if (!subMap) {
+            subMap = new Map<string, number>();
+            subFamilyCountsByFamily.set(fam, subMap);
+          }
+          subMap.set(sub, (subMap.get(sub) || 0) + 1);
+        }
+      }
+
+      if (lvl) {
+        levelCountsAll.set(lvl, (levelCountsAll.get(lvl) || 0) + 1);
+        if (fam) {
+          let famLvlMap = levelCountsByFamily.get(fam);
+          if (!famLvlMap) {
+            famLvlMap = new Map<string, number>();
+            levelCountsByFamily.set(fam, famLvlMap);
+          }
+          famLvlMap.set(lvl, (famLvlMap.get(lvl) || 0) + 1);
+
+          if (sub) {
+            const key = `${fam}::${sub}`;
+            let subLvlMap = levelCountsByFamilySub.get(key);
+            if (!subLvlMap) {
+              subLvlMap = new Map<string, number>();
+              levelCountsByFamilySub.set(key, subLvlMap);
+            }
+            subLvlMap.set(lvl, (subLvlMap.get(lvl) || 0) + 1);
+          }
+        }
+      }
+    }
+
+    return {
+      totalScoped,
+      familyCounts,
+      subFamilyCountsByFamily,
+      levelCountsAll,
+      levelCountsByFamily,
+      levelCountsByFamilySub
+    };
+  }, [positions, effectiveCompany]);
+
+  const availableJobFamilies = useMemo(() => {
+    const knownCodes = new Set(OIL_JOB_FAMILIES.map(f => f.familyCode));
+    const extras: { familyCode: string; familyName: string; count: number }[] = [];
+    jobClassificationCounts.familyCounts.forEach((count, code) => {
+      if (!knownCodes.has(code) && count > 0) {
+        extras.push({
+          familyCode: code,
+          familyName: `کد خانواده ${toPersianDigits(code)}`,
+          count
+        });
+      }
+    });
+    extras.sort((a, b) => a.familyCode.localeCompare(b.familyCode, 'en'));
+
+    return [
+      ...OIL_JOB_FAMILIES.map(f => ({
+        familyCode: f.familyCode,
+        familyName: f.familyName,
+        count: jobClassificationCounts.familyCounts.get(f.familyCode) || 0
+      })),
+      ...extras
+    ];
+  }, [jobClassificationCounts]);
+
   const selectedFamilyDef = useMemo(() => {
     if (filterJobFamily === 'ALL') return null;
     return OIL_JOB_FAMILIES.find(f => f.familyCode === filterJobFamily) || null;
   }, [filterJobFamily]);
 
   const availableSubFamilies = useMemo(() => {
-    if (!selectedFamilyDef) return [];
-    return selectedFamilyDef.subFamilies;
-  }, [selectedFamilyDef]);
+    if (filterJobFamily === 'ALL') return [];
+    const subCounts = jobClassificationCounts.subFamilyCountsByFamily.get(filterJobFamily);
+    const baseSubs = selectedFamilyDef ? selectedFamilyDef.subFamilies : [];
+    const knownCodes = new Set(baseSubs.map(sf => sf.subFamilyCode));
+    const extras: { subFamilyCode: string; subFamilyName: string; levels: number[]; count: number }[] = [];
+
+    if (subCounts) {
+      subCounts.forEach((count, code) => {
+        if (!knownCodes.has(code) && count > 0) {
+          extras.push({
+            subFamilyCode: code,
+            subFamilyName: `کد زیرخانواده ${toPersianDigits(code)}`,
+            levels: [],
+            count
+          });
+        }
+      });
+      extras.sort((a, b) => a.subFamilyCode.localeCompare(b.subFamilyCode, 'en'));
+    }
+
+    return [
+      ...baseSubs.map(sf => ({
+        subFamilyCode: sf.subFamilyCode,
+        subFamilyName: sf.subFamilyName,
+        levels: sf.levels,
+        count: subCounts?.get(sf.subFamilyCode) || 0
+      })),
+      ...extras
+    ];
+  }, [filterJobFamily, selectedFamilyDef, jobClassificationCounts]);
 
   const selectedSubFamilyDef = useMemo(() => {
     if (!selectedFamilyDef || filterJobSubFamily === 'ALL') return null;
@@ -208,18 +322,42 @@ export const CompanyFilterBar: React.FC = () => {
   }, [selectedFamilyDef, filterJobSubFamily]);
 
   const availableJobLevels = useMemo(() => {
+    const levelCounts =
+      filterJobFamily !== 'ALL' && filterJobSubFamily !== 'ALL'
+        ? jobClassificationCounts.levelCountsByFamilySub.get(`${filterJobFamily}::${filterJobSubFamily}`)
+        : filterJobFamily !== 'ALL'
+        ? jobClassificationCounts.levelCountsByFamily.get(filterJobFamily)
+        : jobClassificationCounts.levelCountsAll;
+
+    const codeSet = new Set<string>();
     if (selectedSubFamilyDef) {
-      return selectedSubFamilyDef.levels.map(l => l.toString());
-    }
-    if (selectedFamilyDef) {
-      const set = new Set<string>();
+      selectedSubFamilyDef.levels.forEach(l => codeSet.add(l.toString()));
+    } else if (selectedFamilyDef) {
       selectedFamilyDef.subFamilies.forEach(sf => {
-        sf.levels.forEach(lvl => set.add(lvl.toString()));
+        sf.levels.forEach(lvl => codeSet.add(lvl.toString()));
       });
-      return Array.from(set).sort((a, b) => Number(a) - Number(b));
+    } else {
+      JOB_LEVELS.forEach(jl => codeSet.add(jl.code));
     }
-    return JOB_LEVELS.map(jl => jl.code);
-  }, [selectedFamilyDef, selectedSubFamilyDef]);
+
+    if (levelCounts) {
+      levelCounts.forEach((count, code) => {
+        if (count > 0) codeSet.add(code);
+      });
+    }
+
+    return Array.from(codeSet)
+      .sort((a, b) => {
+        const na = Number(a);
+        const nb = Number(b);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+        return a.localeCompare(b, 'en');
+      })
+      .map(code => ({
+        code,
+        count: levelCounts?.get(code) || 0
+      }));
+  }, [filterJobFamily, filterJobSubFamily, selectedFamilyDef, selectedSubFamilyDef, jobClassificationCounts]);
 
   const isJobFiltered = 
     filterJobFamily !== 'ALL' || 
@@ -343,10 +481,10 @@ export const CompanyFilterBar: React.FC = () => {
                 onChange={(e) => setSelectedCompanyTab(e.target.value as CompanyCode | 'ALL')}
                 className="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium truncate text-slate-800"
               >
-                <option value="ALL">همه شرکت‌ها و ستاد</option>
+                <option value="ALL">همه شرکت‌ها، ستاد و واحدهای مستقل</option>
                 {companiesList.map(comp => (
                   <option key={comp.code} value={comp.code}>
-                    {comp.name}
+                    کد {toPersianDigits(comp.orgCode)} — {comp.name}
                   </option>
                 ))}
               </select>
@@ -499,10 +637,12 @@ export const CompanyFilterBar: React.FC = () => {
               onChange={(e) => setFilterJobFamily(e.target.value)}
               className="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium truncate text-slate-800"
             >
-              <option value="ALL">همه خانواده‌های شغلی</option>
-              {OIL_JOB_FAMILIES.map(fam => (
+              <option value="ALL">
+                همه خانواده‌های شغلی ({toPersianDigits(jobClassificationCounts.totalScoped)} سمت)
+              </option>
+              {availableJobFamilies.map(fam => (
                 <option key={fam.familyCode} value={fam.familyCode}>
-                  کد {toPersianDigits(fam.familyCode)} — {fam.familyName}
+                  کد {toPersianDigits(fam.familyCode)} — {fam.familyName} ({toPersianDigits(fam.count)} سمت)
                 </option>
               ))}
             </select>
@@ -524,11 +664,11 @@ export const CompanyFilterBar: React.FC = () => {
                   ? 'ابتدا خانواده شغلی را انتخاب کنید' 
                   : availableSubFamilies.length === 0 
                   ? 'زیرخانواده‌ای ثبت نشده' 
-                  : 'همه زیرخانواده‌ها'}
+                  : `همه زیرخانواده‌ها (${toPersianDigits(jobClassificationCounts.familyCounts.get(filterJobFamily) || 0)} سمت)`}
               </option>
               {availableSubFamilies.map(sub => (
                 <option key={sub.subFamilyCode} value={sub.subFamilyCode}>
-                  کد {toPersianDigits(sub.subFamilyCode)} — {sub.subFamilyName}
+                  کد {toPersianDigits(sub.subFamilyCode)} — {sub.subFamilyName} ({toPersianDigits(sub.count)} سمت)
                 </option>
               ))}
             </select>
@@ -544,10 +684,18 @@ export const CompanyFilterBar: React.FC = () => {
               onChange={(e) => setFilterJobLevel(e.target.value)}
               className="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium truncate text-slate-800"
             >
-              <option value="ALL">همه سطوح شغل</option>
+              <option value="ALL">
+                همه سطوح شغل ({toPersianDigits(
+                  filterJobFamily !== 'ALL' && filterJobSubFamily !== 'ALL'
+                    ? jobClassificationCounts.subFamilyCountsByFamily.get(filterJobFamily)?.get(filterJobSubFamily) || 0
+                    : filterJobFamily !== 'ALL'
+                    ? jobClassificationCounts.familyCounts.get(filterJobFamily) || 0
+                    : jobClassificationCounts.totalScoped
+                )} سمت)
+              </option>
               {availableJobLevels.map(lvl => (
-                <option key={lvl} value={lvl}>
-                  {getLevelLabel(lvl)}
+                <option key={lvl.code} value={lvl.code}>
+                  {toPersianDigits(getLevelLabel(lvl.code))} ({toPersianDigits(lvl.count)} سمت)
                 </option>
               ))}
             </select>

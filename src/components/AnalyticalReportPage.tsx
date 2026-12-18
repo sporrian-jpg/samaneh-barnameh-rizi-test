@@ -54,7 +54,7 @@ import {
 } from '../utils/formatters';
 
 const ORDERED_DEGREES: DegreeLevel[] = ['دیپلم', 'کاردانی', 'کارشناسی', 'کارشناسی ارشد', 'دکتری'];
-const COMPANY_ORDER: CompanyCode[] = ['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'];
+const COMPANY_ORDER: CompanyCode[] = ['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'];
 
 type AgeBucketKey = 'UNDER_30' | '30_39' | '40_49' | '50_59' | '60_PLUS' | 'MISSING';
 type ServiceBucketKey = 'UNDER_5' | '5_10' | '11_20' | '21_29' | '30_PLUS' | 'MISSING';

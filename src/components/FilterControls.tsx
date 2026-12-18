@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, Filter, RotateCcw, X } from 'lucide-react';
+import React, { useEffect, useRef, useState, useTransition } from 'react';
+import { Search, Filter, RotateCcw, X, Loader2, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { RECRUITMENT_PLANS, OccupancyStatus, RecruitmentPlan, OIL_JOB_FAMILIES, IRAN_PROVINCES, GenderRequirement, DEGREE_LEVELS, ALTERNATIVE_DEGREE_LEVELS, REQUEST_STATUSES, RequestStatus } from '../types';
 import { OIL_REGIONS, POPULAR_OIL_REGIONS } from '../data/regionsData';
@@ -38,7 +38,68 @@ export const FilterControls: React.FC = () => {
     visiblePositions
   } = useApp();
 
+  const [inputValue, setInputValue] = useState(searchQuery);
+  const [isDebouncing, setIsDebouncing] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const debounceTimerRef = useRef<number | null>(null);
+  const prevSearchQueryRef = useRef(searchQuery);
+
+  // Sync local input only when searchQuery changes externally (e.g., resetAllData)
+  useEffect(() => {
+    if (prevSearchQueryRef.current !== searchQuery) {
+      prevSearchQueryRef.current = searchQuery;
+      if (!isDebouncing && debounceTimerRef.current === null) {
+        setInputValue(searchQuery);
+      }
+    }
+  }, [searchQuery, isDebouncing]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitSearch = (nextVal: string) => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setIsDebouncing(false);
+    startTransition(() => {
+      setSearchQuery(nextVal);
+    });
+  };
+
+  const handleSearchChange = (nextVal: string) => {
+    setInputValue(nextVal);
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+
+    if (nextVal === searchQuery) {
+      setIsDebouncing(false);
+      return;
+    }
+
+    setIsDebouncing(true);
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      setIsDebouncing(false);
+      startTransition(() => {
+        setSearchQuery(nextVal);
+      });
+    }, 220);
+  };
+
+  const isSearching = isDebouncing || isPending || inputValue !== searchQuery;
+  const hasActiveSearchResult =
+    !isSearching && inputValue.trim() !== '' && searchQuery.trim() !== '';
+
   const isFiltered = 
+    inputValue.trim() !== '' ||
     searchQuery.trim() !== '' ||
     filterOccupancy !== 'ALL' ||
     filterBlockedStatus !== 'ALL' ||
@@ -54,46 +115,94 @@ export const FilterControls: React.FC = () => {
     filterGender !== 'ALL';
 
   const resetFilters = () => {
-    setSearchQuery('');
-    setFilterOccupancy('ALL');
-    setFilterBlockedStatus('ALL');
-    setFilterRequestStatus('ALL');
-    setFilterGrade('ALL');
-    setFilterRecruitmentPlan('ALL');
-    setFilterDegree('ALL');
-    setFilterAlternativeDegree('ALL');
-    setFilterJobFamily('ALL');
-    setFilterRotational('ALL');
-    setFilterProvince('ALL');
-    setFilterRegion('ALL');
-    setFilterGender('ALL');
-    resetHierarchyFilters();
-    resetJobClassificationFilters();
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setIsDebouncing(false);
+    setInputValue('');
+    startTransition(() => {
+      setSearchQuery('');
+      setFilterOccupancy('ALL');
+      setFilterBlockedStatus('ALL');
+      setFilterRequestStatus('ALL');
+      setFilterGrade('ALL');
+      setFilterRecruitmentPlan('ALL');
+      setFilterDegree('ALL');
+      setFilterAlternativeDegree('ALL');
+      setFilterJobFamily('ALL');
+      setFilterRotational('ALL');
+      setFilterProvince('ALL');
+      setFilterRegion('ALL');
+      setFilterGender('ALL');
+      resetHierarchyFilters();
+      resetJobClassificationFilters();
+    });
   };
 
   return (
     <div className="bg-white rounded-xl p-4 border border-slate-200/90 shadow-sm space-y-3">
       {/* Top search & quick counts */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {/* Search Box */}
-        <div className="relative w-full sm:w-72 md:w-80">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            dir={extractNumericSearchQuery(searchQuery) ? 'ltr' : 'rtl'}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="جستجو بر اساس شماره سمت یا عنوان سمت..."
-            spellCheck={false}
-            className="w-full pl-7 pr-8 py-1.5 text-xs text-right bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 transition-colors"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+        {/* Search Box + Live Status */}
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+          <div className="relative w-full sm:w-72 md:w-80">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              dir={extractNumericSearchQuery(inputValue) ? 'ltr' : 'rtl'}
+              value={inputValue}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitSearch(inputValue);
+                }
+              }}
+              placeholder="جستجو بر اساس شماره سمت یا عنوان سمت..."
+              spellCheck={false}
+              className={`w-full pl-12 pr-8 py-1.5 text-xs text-right bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                isSearching
+                  ? 'border-sky-400 focus:ring-sky-500/30 focus:border-sky-600'
+                  : hasActiveSearchResult
+                  ? 'border-emerald-400 focus:ring-emerald-500/30 focus:border-emerald-600'
+                  : 'border-slate-200 focus:ring-emerald-500/30 focus:border-emerald-600'
+              }`}
+            />
+            {isSearching && (
+              <Loader2
+                className="w-3.5 h-3.5 text-sky-600 animate-spin absolute left-7 top-1/2 -translate-y-1/2"
+                aria-label="در حال جستجو"
+              />
+            )}
+            {inputValue && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInputValue('');
+                  commitSearch('');
+                }}
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                title="پاک کردن عبارت جستجو"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Search Status Indicator */}
+          {isSearching && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 animate-pulse">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600" />
+              <span>در حال جستجو...</span>
+            </span>
+          )}
+          {hasActiveSearchResult && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 font-vazir-fd">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>
+                جستجو تکمیل شد · {toPersianDigits(visiblePositions.length)} نتیجه
+              </span>
+            </span>
           )}
         </div>
 
@@ -102,7 +211,7 @@ export const FilterControls: React.FC = () => {
           <div className="flex items-center justify-end gap-2 text-xs text-slate-500">
             <button
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 transition-colors"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>پاکسازی فیلترها</span>

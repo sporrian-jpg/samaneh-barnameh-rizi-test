@@ -45,7 +45,7 @@ type ImbalanceCategory =
   | 'BLOCKED_OCCUPIED'
   | 'NO_PERSONAL_GRADE';
 
-const COMPANY_ORDER: CompanyCode[] = ['NIOC', 'NIGC', 'NPC', 'NIORDC', 'HQ'];
+const COMPANY_ORDER: CompanyCode[] = ['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'];
 const ORDERED_DEGREES: DegreeLevel[] = ['دیپلم', 'کاردانی', 'کارشناسی', 'کارشناسی ارشد', 'دکتری'];
 
 const GRADE_RANK = new Map<string, number>(ALL_GRADE_ORDER.map((g, idx) => [g, idx]));

@@ -79,6 +79,7 @@ const getUserRoleTitle = (u: User): string => {
   if (u.company === 'NPC') return 'رئیس برنامه‌ریزی شرکت صنایع پتروشیمی';
   if (u.company === 'NIORDC') return 'رئیس برنامه‌ریزی شرکت ملی پالایش و پخش';
   if (u.company === 'HQ') return 'رئیس برنامه‌ریزی ستاد وزارت نفت';
+  if (u.company === 'INDEP') return 'رئیس برنامه‌ریزی واحدهای مستقل وابسته';
   return 'مدیر تامین نیرو';
 };
 
@@ -251,7 +252,7 @@ export const SidebarMenu: React.FC<SidebarMenuProps> = ({
       : [])
   ];
 
-  const companyOrder: CompanyCode[] = ['NIOC', 'NIGC', 'NIORDC', 'NPC', 'HQ'];
+  const companyOrder: CompanyCode[] = ['HQ', 'NIOC', 'NIORDC', 'NIGC', 'NPC', 'INDEP'];
 
   const getUserOrderInCompany = (u: User): number => {
     const level = getUserApprovalLevel(u);

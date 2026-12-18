@@ -1,6 +1,6 @@
 import { CompanyCode } from '../types';
 
-export type MapCompanyCode = Exclude<CompanyCode, 'HQ'>; // NIOC | NIGC | NIORDC | NPC
+export type MapCompanyCode = Exclude<CompanyCode, 'HQ' | 'INDEP'>; // NIOC | NIGC | NIORDC | NPC
 
 export interface OilFacilityItem {
   name: string;
